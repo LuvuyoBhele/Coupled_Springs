@@ -1,8 +1,10 @@
 program springs
     implicit none
-    integer :: n, row, col, index
-    real :: determinanat, trace, lambda_v 
+    integer :: n, row, col, index, mode
+    real :: determinanat, trace, lambda_v, m, k
     real, allocatable :: D(:,:), transD(:,:), R(:,:), V(:,:), A_original(:,:), Dv(:)
+    character(len=20) :: filename
+
 
     interface
         recursive function det(A) result(retval)!
@@ -64,9 +66,15 @@ program springs
             real :: lambda
         end function eigen_vec
 
+        subroutine displacement(V,n)
+            integer, intent(in) :: n
+            real, intent(in) :: V(n,n)
+        end subroutine displacement
+
     end interface
 
-
+    m = 2!kg
+    k = 75!
 
     print*, "Write the dimension number of the matrix" !tell user what input you want from them
     read(*,*) n !ask user to input the desired dimensions of matrix
@@ -74,9 +82,9 @@ program springs
     do row = 1, n !for loop to through each row
         do col = 1, n !for loop to go through each column
             if ( row == col ) then !for the entries on the diagonal
-                D(row, col) = 2 !declare the valiues in the diagonal
+                D(row, col) = 2*(k/m) !declare the valiues in the diagonal
             else if ( row-col == 1 .or. row-col == -1 ) then !if the absolute difference between the column index and row index is 1
-                D(row, col) = -1 !those entries must have be defined by -1
+                D(row, col) = -1*(k/m)  !those entries must have be defined by -1
             else !all other entries
                 D(row,col) = 0 !must be have 0
             end if
@@ -129,67 +137,27 @@ program springs
         end do
     end do
     open(1,file='matrix.dat')
-    do index = 1, n
+
+    !QR factorisation
+    open(unit=11, file="V_i.dat", status="replace")
+    close(11)
+    open(unit=10, file="Q_i.dat", status="replace")
+    close(10)
+    do index = 1, 50
         write(1,*) 'matrix',index
         call Q_i(D,V)
     end do
     close(1)
 
-
-    open(10,file='col_1.dat', status='replace', action='write')
-
-    write(10,*) 'mode',1
-    do index = 1, n
-        write(10,*) V(index,1)
-    end do
-
-    write(10,*) 'Dv'
-    Dv = sol(A_original,V(:,1))
-    do index = 1, n
-        write(10,*) Dv(index)
-    end do
-
-    write(10,*) 'lambda v'
-    lambda_v = eigen_vec(A_original,V(:,1))
-    write(10,*) lambda_v
-
-close(10)
+!here we're saving v_i. D*v_i
 
 
- !   open(11,file='col_2.dat', status='replace', action='write')
- !       write(10,*) 'mode',1
- !       do index = 1, 
- !           write(10,*) V(index,1)
- !       end do
- !   close(11)
-!
- !   open(12,file='col_3.dat', status='replace', action='write')
- !   close(12)
-!
- !   open(13,file='col_4.dat', status='replace', action='write')
- !   close(13)
-!
- !   open(14,file='col_5.dat', status='replace', action='write')
- !   close(14)
-!
- !   open(15,file='col_6.dat', status='replace', action='write')
- !   close(15)
-!
- !   open(16,file='col_7.dat', status='replace', action='write')
- !   close(16)
-!
- !   open(17,file='col_8.dat', status='replace', action='write')
- !   close(17)
-!
- !   open(18,file='col_9.dat', status='replace', action='write')
- !   close(18)
-!
- !   open(19,file='col_10.dat', status='replace', action='write')
- !   close(19)
-!
- !   !open(20,file='col_1.dat', status='replace', action='write')
-    !close(20)
-    
+
+
+   
+
+
+
 !    print*,'The trace of the numerical approximation',trace(D)
 !    print*,'The determinant of the numerical approximation', det(D)
     !print*, "After Q_i subroutine V is"
@@ -200,6 +168,7 @@ close(10)
 
 
     call eigenvalue_verification(A_original,V,n)
+     call displacement(V,n)
     print*, "Trace(D)", trc(A_original, n)
     print*, "Determinant", det(A_original)
     
@@ -377,9 +346,9 @@ function eigen_vec(A,x) result(lambda)
     n = size(A,1) !define the dimension the of A
     allocate(sol_vec(n)) !declare the dimension of sol_vec
     sol_vec = sol(A,x) !define the vector that is created from multiplying A and x
-    print*, "The input vector", x
-    print*, "the solution vector", sol_vec
-    print*, "element we're dividing by", x(1)
+    !print*, "The input vector", x
+    !print*, "the solution vector", sol_vec
+    !print*, "element we're dividing by", x(1)
     lambda = sol_vec(1)/x(1) !define the eigenvalue as the quotient of the constant vector to solution vector
 end function eigen_vec
 
@@ -452,6 +421,17 @@ function mtx_multi(mtx1, mtx2, q, n, p) result(retval)
     
 end function mtx_multi
 
+function x(omega, time, u, n) result(retval)
+    !natural freq
+    !time
+    !mode vector
+    real, intent(in) :: omega, time 
+    integer, intent(in) :: n
+    real, intent(in) :: u(n)
+    real :: retval(n)
+    retval = u*cos(omega*time)
+end function x
+
 
 subroutine Q_i(D,V)
     implicit none
@@ -477,9 +457,11 @@ subroutine Q_i(D,V)
 
     real, intent(inout) :: D(:,:), V(:,:)
     real, allocatable :: Q(:,:), trans_Q(:,:), R(:,:), I(:,:), Q_save(:,:)
+    integer :: unit, iteration
     integer :: n, row
 
     n = size(D,1)
+
 
     allocate(Q(n,n), trans_Q(n,n), R(n,n), I(n,n), Q_save(n,n))
 
@@ -487,7 +469,7 @@ subroutine Q_i(D,V)
 
     call gram_schmidt(Q)
 
-    print*, "Q after Gram Schmidt"
+    !print*, "Q after Gram Schmidt"
     !do row = 1, n
     !    print*, Q(row,:)
     !end do
@@ -505,7 +487,7 @@ subroutine Q_i(D,V)
 
     R = mtx_multi(trans_Q,D,n,n,n)
 
-    print*, "R becomes"
+    !print*, "R becomes"
     !do row = 1, n
     !    print*, R(row,:)
     !end do
@@ -517,8 +499,18 @@ subroutine Q_i(D,V)
     !end do
 
     Q = mtx_multi(R,Q,n,n,n)
+    !save Q_r in a .dat file
+    open(unit=10, file="Q_i.dat", status="unknown", position="append")
 
-    print*, "Q_{i+1} becomes"
+    write(10,*) "Q_{i+1}"
+    do row = 1, n
+        write(10,*) Q(row,:)
+    end do
+    write(10,*)
+
+    close(10)
+
+    !print*, "Q_{i+1} becomes"
     !do row = 1, n
     !    print*, Q(row,:)
     !end do
@@ -532,8 +524,18 @@ subroutine Q_i(D,V)
     !end do
 
     V = mtx_multi(V,Q_save,n,n,n)
+    !save V_r in a .dat file
+    open(unit=11, file="V_i.dat", status="unknown", position="append")
 
-    print*, "V_{i+1} becomes"
+    write(11,*) "V_{i+1}"
+    do row = 1, n
+        write(11,*) V(row,:)
+    end do
+    write(11,*)
+    
+    close(11)
+
+    !print*, "V_{i+1} becomes"
     !do row = 1, n
     !    print*, V(row,:)
     !end do
@@ -547,9 +549,10 @@ subroutine eigenvalue_verification(D,V,n)
     !Q is the matrix withe the eigenvalue
     real, intent(in) :: D(n,n), V(n,n)
     integer, intent(in) :: n
-    real :: d_eigen_val, pi_lambda, sigma_lambda
+    real :: d_eigen_val, pi_lambda, sigma_lambda, pi, angular_freq, freq
     real :: v_i(n)
-
+    integer :: unit
+ 
     interface
         function eigen_vec(A,x) result(lambda) 
             real, intent(in) :: A(:,:), x(:) !declare system of equations A and constant vector x
@@ -565,22 +568,84 @@ subroutine eigenvalue_verification(D,V,n)
     end interface
 
     integer :: row, col
+    print*, 'start verification'
+
+    pi = acos(-1.0)
     pi_lambda = 1
     sigma_lambda = 0
+    open(13, file='eigenvalues.dat', status='replace', action='write')
+    !open(14, file='eigenvalues_only.dat', status='replace', action='write')
+    write(13,'(A20,A20,A20)') 'Eigenvalue', 'Angular_frequency', 'Frequency'
+
     do col = 1, n
-        v_i = V(:,col) !find the mode
-        d_eigen_val = eigen_vec(D,v_i) !find the eigenvalue
-        print*, 'the eigenvalue to to col', col
-        print*, d_eigen_val
+        v_i = V(:,col)
+        d_eigen_val = eigen_vec(D,v_i)
+
+        angular_freq = sqrt(d_eigen_val)
+        freq = angular_freq/(2*pi)
+
+        write(13,'(F20.6,F20.6,F20.6)') d_eigen_val, angular_freq, freq
+        !write(14,*) d_eigen_val, angular_freq, freq
         sigma_lambda = sigma_lambda + d_eigen_val
-        pi_lambda = pi_lambda*d_eigen_val 
+        pi_lambda = pi_lambda*d_eigen_val
     end do
+
+    close(13)
+    !close(14)
 
 
 
     print*, "sigma_lambda =", sigma_lambda
     print*, "pi_lambda =", pi_lambda
 end subroutine eigenvalue_verification
+
+subroutine displacement(V,n)
+
+    integer, intent(in) :: n
+    real, intent(in) :: V(n,n)
+    real :: eigenvalue, ang_freq, frq
+    real :: x_mode(n)
+    integer :: i, mass_index
+
+    interface
+        function x(omega, time, u, n) result(retval)
+            real, intent(in) :: omega, time
+            integer, intent(in)  :: n
+            real, intent(in) :: u(n)
+            real :: retval(size(u))
+        end function x
+    end interface
+
+    open(13, file='eigenvalues.dat', status='old', action='read')
+    open(14, file='plot.dat', status='replace', action='write')
+    read(13,*)
+
+    
+    do i = 1, n
+        read(13,*) eigenvalue, ang_freq, frq
+
+        x_mode = x(ang_freq, 0.0, V(:,i), n)
+
+        do mass_index = 1, n
+            write(14,*) mass_index, x_mode(mass_index)
+        end do
+
+        write(14,*)
+    end do
+
+    close(13)
+    close(14)
+
+    call execute_command_line("xmgrace plot.dat")
+
+end subroutine displacement
+    
+
+
+
+    
+
+    
     
 
 
