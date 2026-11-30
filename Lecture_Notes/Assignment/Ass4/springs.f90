@@ -1,8 +1,8 @@
 program springs
     implicit none
     integer :: n, row, col, index, mode
-    real :: determinanat, trace, lambda_v, m, k, eigenval
-    real, allocatable :: D(:,:), transD(:,:), R(:,:), V(:,:), A_original(:,:), Dv(:)
+    real :: determinanat, trace, m, k, eigenval
+    real, allocatable :: D(:,:), transD(:,:), R(:,:), V(:,:), A_original(:,:), Dv(:), lambda_v(:)
     character(len=20) :: filename
 
 
@@ -71,6 +71,20 @@ program springs
             real, intent(in) :: V(n,n)
         end subroutine displacement
 
+        
+        subroutine lowest_eigenvalues(V,n)
+            integer, intent(in) :: n
+            real, intent(inout) :: V(n,n)
+        end subroutine lowest_eigenvalues
+
+        
+        subroutine plot_lowest_modes(D,V,n)
+            integer, intent(in) :: n
+            real, intent(in) :: D(n,n), V(n,n)
+        end subroutine plot_lowest_modes
+
+
+
     end interface
 
     m = 2!kg
@@ -125,7 +139,7 @@ program springs
     !do row = 1, n !for every row in the matrix D
     !    print*, R(row,:) !print the row out
     !end do 
-    allocate(V(n,n))
+    allocate(V(n,n), lambda_v(n))
 
     do row = 1, n
         do col = 1, n
@@ -152,35 +166,43 @@ program springs
 !here we're saving v_i. D*v_i
 
 do mode = 1, n
-
+    print*, mode
     write(filename,'("col_",I0,".dat")') mode
 
     open(12,file=filename, status='replace', action='write')
 
-    !Swrite(12,*) 'mode v', mode
-    do index = 1, n
-        write(12,*) index, V(index,mode)
-    end do
 
-    write(12,*)
-    !write(12,*) 'Dv'
-    Dv = sol(A_original,V(:,mode))
-    do index = 1, n
-        write(12,*) index, Dv(index)
-    end do
-
-    write(12,*)
-    !write(12,*) 'lambda v'
     eigenval = eigen_vec(A_original,V(:,mode))
-    do index = 1, n
-        write(12,*) index, V(index,mode)*eigenval
-    end do
+    lambda_v = eigenval * V(:,mode)
+    
 
+    !Swrite(12,*) 'mode v', mode
+    !do index = 1, n
+    !    write(12,*) index, V(index,mode)
+    !end do
+!
+    !write(12,*)
+    !!write(12,*) 'Dv'
+    Dv = sol(A_original,V(:,mode))
+    !do index = 1, n
+    !    write(12,*) index, Dv(index)
+    !end do
+!
+    !write(12,*)
+    !!write(12,*) 'lambda v'
+    !eigenval = eigen_vec(A_original,V(:,mode))
+    !do index = 1, n
+    !    write(12,*) index, V(index,mode)*eigenval
+    !end do
+    do index = 1, n
+    write(12,*) index, V(index,mode), Dv(index), lambda_v(index)
+    end do
+!
     close(12)
     
     
 end do
-call execute_command_line("xmgrace -nxy col_*.dat")
+!call execute_command_line("xmgrace -nxy col_*.dat")
 
 
 
@@ -195,9 +217,12 @@ call execute_command_line("xmgrace -nxy col_*.dat")
 
 
     call eigenvalue_verification(A_original,V,n)
-     call displacement(V,n)
+    !call displacement(V,n)
     print*, "Trace(D)", trc(A_original, n)
     print*, "Determinant", det(A_original)
+
+    call lowest_eigenvalues(V,n)
+    call plot_lowest_modes(A_original,V,n)
     
 
 end program springs
@@ -668,9 +693,181 @@ subroutine displacement(V,n)
 end subroutine displacement
 
 
-subroutine plots()
 
-end subroutine plots
+
+subroutine lowest_eigenvalues(V,n)
+
+    integer, intent(in) :: n
+    real, intent(inout) :: V(n,n)
+
+    real :: eigenvalues(n), temp
+    real :: temp_mode(n)
+
+    integer :: i, j, min_index, temp_index
+    integer :: mode_indices(n)
+
+    ! Read eigenvalues from file
+
+    open(13, file='eigenvalues.dat', status='old', action='read')
+
+    read(13,*)
+
+    do i = 1, n
+        read(13,*) eigenvalues(i)
+    end do
+
+    close(13)
+
+    ! Keep track of original mode numbers
+
+    do i = 1, n
+        mode_indices(i) = i
+    end do
+
+    ! Sort eigenvalues and corresponding modes
+
+    do i = 1, n-1
+
+        min_index = i
+
+        do j = i+1, n
+            if (eigenvalues(j) < eigenvalues(min_index)) then
+                min_index = j
+            end if
+        end do
+
+        ! Swap eigenvalues
+
+        temp = eigenvalues(i)
+        eigenvalues(i) = eigenvalues(min_index)
+        eigenvalues(min_index) = temp
+
+        ! Swap corresponding mode columns
+
+        temp_mode = V(:,i)
+        V(:,i) = V(:,min_index)
+        V(:,min_index) = temp_mode
+
+        ! Swap original mode indices
+
+        temp_index = mode_indices(i)
+        mode_indices(i) = mode_indices(min_index)
+        mode_indices(min_index) = temp_index
+
+    end do
+
+    ! Write lowest five eigenvalues and modes
+
+    open(14, file='lowest_5_eigenvalues.dat', &
+         status='replace', action='write')
+
+    open(15, file='lowest_5_modes.dat', &
+         status='replace', action='write')
+
+    do i = 1, min(5,n)
+
+        write(14,*) eigenvalues(i)
+
+        write(15,*) 'Mode', mode_indices(i)
+
+        do j = 1, n
+            write(15,*) j, V(j,i)
+        end do
+
+        write(15,*)
+
+    end do
+
+    close(14)
+    close(15)
+
+end subroutine lowest_eigenvalues
+
+
+
+subroutine plot_lowest_modes(D,V,n)
+
+    integer, intent(in) :: n
+    real, intent(in) :: D(n,n), V(n,n)
+
+    real :: Dv(n), lambda_v(n), eigenval
+    integer :: mode, index
+    character(len=30) :: filename
+    character(len=300) :: command
+    character(len=10) :: mode_text
+
+    interface
+        function eigen_vec(A,x) result(lambda)
+            real, intent(in) :: A(:,:), x(:)
+            real :: lambda
+        end function eigen_vec
+
+        function sol(A,x) result(retval)
+            real, intent(in) :: A(:,:), x(:)
+            real :: retval(size(x))
+        end function sol
+    end interface
+
+    do mode = 1, min(5,n)
+
+    write(filename,'("mode_",I0,".dat")') mode
+
+    open(12,file=filename,status='replace',action='write')
+
+    eigenval = eigen_vec(D,V(:,mode))
+    Dv = sol(D,V(:,mode))
+    lambda_v = eigenval*V(:,mode)
+
+    do index = 1,n
+        write(12,*) index, V(index,mode), Dv(index), lambda_v(index)
+    end do
+
+    close(12)
+
+end do
+
+do mode = 1, min(5,n)
+    write(mode_text,'(I0)') mode
+
+    command = 'xmgrace -nxy mode_'//trim(mode_text)//'.dat'// &
+        ' -pexec ' // "'" // 'title "Mode '//trim(mode_text)// &
+        ': Eigenvector Verification"' // "'" // &
+        ' -pexec ' // "'" // 'xaxis label "Mass Index"' // "'" // &
+        ' -pexec ' // "'" // 'yaxis label "Value"' // "'" // &
+        ' -pexec ' // "'" // 'legend on' // "'" // &
+        ' -pexec ' // "'" // 's0 legend "v_i"' // "'" // &
+        ' -pexec ' // "'" // 's1 legend "Dv_i"' // "'" // &
+        ' -pexec ' // "'" // 's2 legend "lambda_i * v_i"' // "'" // ' &'
+
+    call execute_command_line(trim(command))
+
+    write(filename,'("xmgrace -nxy mode_",I0,".dat &")') mode
+
+    call execute_command_line(trim(filename))
+
+end do
+
+open(12, file='eigenmodes.dat', status='replace', action='write')
+
+do index = 1, n
+    write(12,*) index, (V(index,mode), mode=1,min(5,n))
+end do
+
+close(12)
+
+
+call execute_command_line('xmgrace -nxy eigenmodes.dat '// &
+    '-pexec "with g0; title \"Eigenmodes\" " '// &
+    '-pexec "with g0; xaxis label \"Mass Index\" " '// &
+    '-pexec "with g0; yaxis label \"Displacement\" " '// &
+    '-pexec "with g0; legend on" '// &
+    '-pexec "s0 legend \"Mode 1\"" '// &
+    '-pexec "s1 legend \"Mode 2\"" '// &
+    '-pexec "s2 legend \"Mode 3\"" '// &
+    '-pexec "s3 legend \"Mode 4\"" '// &
+    '-pexec "s4 legend \"Mode 5\"" &')
+
+end subroutine plot_lowest_modes
 
 
 
