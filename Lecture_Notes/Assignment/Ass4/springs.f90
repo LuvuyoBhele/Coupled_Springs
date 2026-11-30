@@ -83,6 +83,10 @@ program springs
             real, intent(in) :: D(n,n), V(n,n)
         end subroutine plot_lowest_modes
 
+        subroutine format_plots(n)
+            integer, intent(in) :: n
+        end subroutine format_plots
+
 
 
     end interface
@@ -224,7 +228,7 @@ end do
     call lowest_eigenvalues(V,n)
     call plot_lowest_modes(A_original,V,n)
     
-
+    call format_plots(n)
 end program springs
 
 function trans(Q, n) result(retval)
@@ -688,7 +692,7 @@ subroutine displacement(V,n)
     close(13)
     close(14)
 
-    call execute_command_line("xmgrace plot.dat") 
+    !call execute_command_line("xmgrace plot.dat") 
 
 end subroutine displacement
 
@@ -784,7 +788,6 @@ subroutine lowest_eigenvalues(V,n)
 end subroutine lowest_eigenvalues
 
 
-
 subroutine plot_lowest_modes(D,V,n)
 
     integer, intent(in) :: n
@@ -808,74 +811,130 @@ subroutine plot_lowest_modes(D,V,n)
         end function sol
     end interface
 
+    ! GOAL 1: Verify each of the five lowest eigenmodes
+    ! Each mode gets its own graph with three datasets.
+
     do mode = 1, min(5,n)
 
-    write(filename,'("mode_",I0,".dat")') mode
+        write(filename,'("mode_",I0,".dat")') mode
 
-    open(12,file=filename,status='replace',action='write')
+        open(12,file=filename,status='replace',action='write')
 
-    eigenval = eigen_vec(D,V(:,mode))
-    Dv = sol(D,V(:,mode))
-    lambda_v = eigenval*V(:,mode)
+        eigenval = eigen_vec(D,V(:,mode))
+        Dv = sol(D,V(:,mode))
+        lambda_v = eigenval*V(:,mode)
+
+        do index = 1,n
+            write(12,*) index, V(index,mode), Dv(index), lambda_v(index)
+        end do
+
+        close(12)
+
+    end do
+
+    
+
+
+    ! GOAL 2: Plot all five eigenmodes on one graph
+
+    open(12, file='eigenmodes.dat', status='replace', action='write')
 
     do index = 1,n
-        write(12,*) index, V(index,mode), Dv(index), lambda_v(index)
+        write(12,*) index, (V(index,mode), mode=1,min(5,n))
     end do
 
     close(12)
 
-end do
+    ! Write all five lambda*v_i vectors to one file
+    open(12, file='lambda_modes.dat', status='replace', action='write')
 
-do mode = 1, min(5,n)
-    write(mode_text,'(I0)') mode
+    do index = 1,n
+        write(12,*) index, &
+            (eigen_vec(D,V(:,mode))*V(index,mode), mode=1,min(5,n))
+    end do
 
-    command = 'xmgrace -nxy mode_'//trim(mode_text)//'.dat'// &
-        ' -pexec ' // "'" // 'title "Mode '//trim(mode_text)// &
-        ': Eigenvector Verification"' // "'" // &
-        ' -pexec ' // "'" // 'xaxis label "Mass Index"' // "'" // &
-        ' -pexec ' // "'" // 'yaxis label "Value"' // "'" // &
-        ' -pexec ' // "'" // 'legend on' // "'" // &
-        ' -pexec ' // "'" // 's0 legend "v_i"' // "'" // &
-        ' -pexec ' // "'" // 's1 legend "Dv_i"' // "'" // &
-        ' -pexec ' // "'" // 's2 legend "lambda_i * v_i"' // "'" // ' &'
+    close(12)
 
-    call execute_command_line(trim(command))
-
-    write(filename,'("xmgrace -nxy mode_",I0,".dat &")') mode
-
-    call execute_command_line(trim(filename))
-
-end do
-
-open(12, file='eigenmodes.dat', status='replace', action='write')
-
-do index = 1, n
-    write(12,*) index, (V(index,mode), mode=1,min(5,n))
-end do
-
-close(12)
-
-
-call execute_command_line('xmgrace -nxy eigenmodes.dat '// &
-    '-pexec "with g0; title \"Eigenmodes\" " '// &
-    '-pexec "with g0; xaxis label \"Mass Index\" " '// &
-    '-pexec "with g0; yaxis label \"Displacement\" " '// &
-    '-pexec "with g0; legend on" '// &
-    '-pexec "s0 legend \"Mode 1\"" '// &
-    '-pexec "s1 legend \"Mode 2\"" '// &
-    '-pexec "s2 legend \"Mode 3\"" '// &
-    '-pexec "s3 legend \"Mode 4\"" '// &
-    '-pexec "s4 legend \"Mode 5\"" &')
+    !call execute_command_line('xmgrace -nxy eigenmodes.dat &')
 
 end subroutine plot_lowest_modes
 
 
 
-    
-
-    
-    
 
 
+subroutine format_plots(n)
+
+    integer, intent(in) :: n
+    integer :: mode
+    character(len=30) :: filename, batchfile, mode_text
+    character(len=300) :: command
+
+    ! GOAL 1: Five separate eigenvector verification graphs
+
+    do mode = 1, min(5,n)
+
+        write(mode_text,'(I0)') mode
+        write(filename,'("mode_",I0,".dat")') mode
+        write(batchfile,'("mode_",I0,".bat")') mode
+
+        open(20,file=trim(batchfile),status='replace')
+
+        write(20,'(A)') 'title "Mode '//trim(mode_text)//' Verification"'
+        write(20,'(A)') 'xaxis label "Mass Index"'
+        write(20,'(A)') 'yaxis label "Value"'
+        write(20,'(A)') 'legend on'
+        write(20,'(A)') 's0 legend "vi"'
+        write(20,'(A)') 's1 legend "Dvi"'
+        write(20,'(A)') 's2 legend "lambda_vi"'
+
+        close(20)
+
+        command = 'xmgrace -nxy '//trim(filename)// &
+                  ' -batch '//trim(batchfile)//' &'
+
+        call execute_command_line(trim(command))
+
+    end do
 
 
+    ! GOAL 2: All five eigenmodes on one graph
+
+    open(20,file='eigenmodes.bat',status='replace')
+
+    write(20,'(A)') 'title "Five Lowest Eigenmodes"'
+    write(20,'(A)') 'xaxis label "Mass Index"'
+    write(20,'(A)') 'yaxis label "Displacement"'
+    write(20,'(A)') 'legend on'
+    write(20,'(A)') 's0 legend "Mode 1"'
+    write(20,'(A)') 's1 legend "Mode 2"'
+    write(20,'(A)') 's2 legend "Mode 3"'
+    write(20,'(A)') 's3 legend "Mode 4"'
+    write(20,'(A)') 's4 legend "Mode 5"'
+
+    close(20)
+
+    command = 'xmgrace -nxy eigenmodes.dat -batch eigenmodes.bat &'
+    call execute_command_line(trim(command))
+
+
+    ! GOAL 3: All five lambda*v_i curves on one graph
+
+    open(20,file='lambda_modes.bat',status='replace')
+
+    write(20,'(A)') 'title "Lambda Times Eigenvectors"'
+    write(20,'(A)') 'xaxis label "Mass Index"'
+    write(20,'(A)') 'yaxis label "Lambda vi"'
+    write(20,'(A)') 'legend on'
+    write(20,'(A)') 's0 legend "Lambda v1"'
+    write(20,'(A)') 's1 legend "Lambda v2"'
+    write(20,'(A)') 's2 legend "Lambda v3"'
+    write(20,'(A)') 's3 legend "Lambda v4"'
+    write(20,'(A)') 's4 legend "Lambda v5"'
+
+    close(20)
+
+    command = 'xmgrace -nxy lambda_modes.dat -batch lambda_modes.bat &'
+    call execute_command_line(trim(command))
+
+end subroutine format_plots
