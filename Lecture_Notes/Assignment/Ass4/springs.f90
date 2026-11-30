@@ -1,7 +1,7 @@
 program springs
     implicit none
     integer :: n, row, col, index, mode
-    real :: determinanat, trace, lambda_v, m, k
+    real :: determinanat, trace, lambda_v, m, k, eigenval
     real, allocatable :: D(:,:), transD(:,:), R(:,:), V(:,:), A_original(:,:), Dv(:)
     character(len=20) :: filename
 
@@ -151,10 +151,37 @@ program springs
 
 !here we're saving v_i. D*v_i
 
+do mode = 1, n
 
+    write(filename,'("col_",I0,".dat")') mode
 
+    open(12,file=filename, status='replace', action='write')
 
-   
+    !Swrite(12,*) 'mode v', mode
+    do index = 1, n
+        write(12,*) index, V(index,mode)
+    end do
+
+    write(12,*)
+    !write(12,*) 'Dv'
+    Dv = sol(A_original,V(:,mode))
+    do index = 1, n
+        write(12,*) index, Dv(index)
+    end do
+
+    write(12,*)
+    !write(12,*) 'lambda v'
+    eigenval = eigen_vec(A_original,V(:,mode))
+    do index = 1, n
+        write(12,*) index, V(index,mode)*eigenval
+    end do
+
+    close(12)
+    
+    
+end do
+call execute_command_line("xmgrace -nxy col_*.dat")
+
 
 
 
@@ -636,10 +663,14 @@ subroutine displacement(V,n)
     close(13)
     close(14)
 
-    call execute_command_line("xmgrace plot.dat")
+    call execute_command_line("xmgrace plot.dat") 
 
 end subroutine displacement
-    
+
+
+subroutine plots()
+
+end subroutine plots
 
 
 
